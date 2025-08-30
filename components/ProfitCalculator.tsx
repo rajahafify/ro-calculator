@@ -50,6 +50,37 @@ function newProduct(): Product {
 }
 
 const STORAGE_KEY = "ro-brewing-products-v1";
+const SETTINGS_KEY = "ro-brewing-settings-v1";
+
+type Stats = {
+  dex: number;
+  luk: number;
+  jobLevel: number; // 1..50 (pre-renewal)
+  potionResearch: number; // 0..10
+};
+
+type Formula = {
+  base: number; // %
+  dexPer: number; // % per DEX
+  lukPer: number; // % per LUK
+  jobPer: number; // % per Job Lv
+  researchPer: number; // % per Potion Research Lv
+  clampMin: number; // %
+  clampMax: number; // %
+};
+
+type Settings = {
+  autoSuccess: boolean;
+  stats: Stats;
+  formula: Formula;
+};
+
+const DEFAULT_SETTINGS: Settings = {
+  autoSuccess: false,
+  stats: { dex: 50, luk: 50, jobLevel: 50, potionResearch: 10 },
+  // Approximate pre-renewal guidance; adjust per server if needed
+  formula: { base: 0, dexPer: 0.2, lukPer: 0.1, jobPer: 0.2, researchPer: 4, clampMin: 0, clampMax: 100 },
+};
 
 export default function ProfitCalculator() {
   // Deterministic SSR + CSR initial state to avoid hydration mismatch.
@@ -59,6 +90,7 @@ export default function ProfitCalculator() {
   ]);
   const [activeId, setActiveId] = React.useState<string>(() => products[0]?.id ?? "");
   const [loaded, setLoaded] = React.useState(false);
+  const [settings, setSettings] = React.useState<Settings>(DEFAULT_SETTINGS);
 
   // Load from localStorage after mount, then enable persistence.
   React.useEffect(() => {
@@ -69,6 +101,18 @@ export default function ProfitCalculator() {
         if (Array.isArray(parsed) && parsed.length) {
           setProducts(parsed);
           setActiveId(parsed[0]?.id ?? "");
+        }
+      }
+      const sraw = localStorage.getItem(SETTINGS_KEY);
+      if (sraw) {
+        const parsed = JSON.parse(sraw) as Partial<Settings>;
+        if (parsed && typeof parsed === "object") {
+          setSettings({
+            ...DEFAULT_SETTINGS,
+            ...parsed,
+            stats: { ...DEFAULT_SETTINGS.stats, ...(parsed.stats || {}) },
+            formula: { ...DEFAULT_SETTINGS.formula, ...(parsed.formula || {}) },
+          });
         }
       }
     } catch {
@@ -86,6 +130,15 @@ export default function ProfitCalculator() {
       // ignore
     }
   }, [products, loaded]);
+
+  React.useEffect(() => {
+    if (!loaded) return;
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    } catch {
+      // ignore
+    }
+  }, [settings, loaded]);
 
   const active = products.find((p) => p.id === activeId) ?? products[0];
 
@@ -135,7 +188,10 @@ export default function ProfitCalculator() {
   }
 
   if (!active) return null;
-  const c = calc(active);
+  const effectiveSuccess = settings.autoSuccess
+    ? clamp01(calcSuccessFromStats(settings, active) / 100)
+    : active.successRate;
+  const c = calc({ ...active, successRate: effectiveSuccess });
 
   function applyPreset(key: string) {
     const preset = PRESETS.find((x) => x.key === key);
@@ -217,15 +273,24 @@ export default function ProfitCalculator() {
                     inputMode="numeric"
                     min={0}
                     max={100}
-                    value={Math.round(active.successRate * 100 * 100) / 100}
+                    disabled={settings.autoSuccess}
+                    value={Math.round((settings.autoSuccess ? effectiveSuccess : active.successRate) * 100 * 100) / 100}
                     onChange={(e) =>
                       updateActive((p) => ({ ...p, successRate: clamp01(toNum(e.target.value) / 100) }))
                     }
                     placeholder="e.g., 65"
                   />
                   <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
-                    Tip: Use your own pre-renewal success rate. This tool doesn’t assume formulas.
+                    {settings.autoSuccess
+                      ? `Auto from stats: ${Math.round(effectiveSuccess * 10000) / 100}% (item modifier ${itemModifierHint(active.name)}%)`
+                      : "Tip: Toggle auto-calc in Chemist Stats below."}
                   </div>
+                </div>
+                <div className="col" style={{ alignSelf: "end" }}>
+                  <label style={{ visibility: "hidden" }}>Mode</label>
+                  <button className="btn" onClick={() => setSettings((s) => ({ ...s, autoSuccess: !s.autoSuccess }))}>
+                    {settings.autoSuccess ? "Disable Auto Success" : "Enable Auto Success"}
+                  </button>
                 </div>
               </div>
               <div className="row" style={{ gap: 8 }}>
@@ -297,6 +362,66 @@ export default function ProfitCalculator() {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Chemist stats and formula */}
+      <div className="panel" style={{ marginTop: 16 }}>
+        <h3 style={{ marginTop: 0 }}>Chemist Stats</h3>
+        <div className="row">
+          <div className="col">
+            <label>DEX</label>
+            <input type="number" inputMode="numeric" value={settings.stats.dex} onChange={(e) => setSettings((s) => ({ ...s, stats: { ...s.stats, dex: toNum(e.target.value) } }))} />
+          </div>
+          <div className="col">
+            <label>LUK</label>
+            <input type="number" inputMode="numeric" value={settings.stats.luk} onChange={(e) => setSettings((s) => ({ ...s, stats: { ...s.stats, luk: toNum(e.target.value) } }))} />
+          </div>
+          <div className="col">
+            <label>Job Level</label>
+            <input type="number" inputMode="numeric" value={settings.stats.jobLevel} onChange={(e) => setSettings((s) => ({ ...s, stats: { ...s.stats, jobLevel: toNum(e.target.value) } }))} />
+          </div>
+          <div className="col">
+            <label>Potion Research Lv</label>
+            <input type="number" inputMode="numeric" value={settings.stats.potionResearch} onChange={(e) => setSettings((s) => ({ ...s, stats: { ...s.stats, potionResearch: toNum(e.target.value) } }))} />
+          </div>
+        </div>
+        <details style={{ marginTop: 10 }}>
+          <summary>Advanced: Tune Formula</summary>
+          <div className="row" style={{ marginTop: 10 }}>
+            <div className="col">
+              <label>Base (%)</label>
+              <input type="number" inputMode="numeric" value={settings.formula.base} onChange={(e) => setSettings((s) => ({ ...s, formula: { ...s.formula, base: toNum(e.target.value) } }))} />
+            </div>
+            <div className="col">
+              <label>DEX per point (%)</label>
+              <input type="number" inputMode="numeric" value={settings.formula.dexPer} onChange={(e) => setSettings((s) => ({ ...s, formula: { ...s.formula, dexPer: toNum(e.target.value) } }))} />
+            </div>
+            <div className="col">
+              <label>LUK per point (%)</label>
+              <input type="number" inputMode="numeric" value={settings.formula.lukPer} onChange={(e) => setSettings((s) => ({ ...s, formula: { ...s.formula, lukPer: toNum(e.target.value) } }))} />
+            </div>
+          </div>
+          <div className="row" style={{ marginTop: 10 }}>
+            <div className="col">
+              <label>Job per level (%)</label>
+              <input type="number" inputMode="numeric" value={settings.formula.jobPer} onChange={(e) => setSettings((s) => ({ ...s, formula: { ...s.formula, jobPer: toNum(e.target.value) } }))} />
+            </div>
+            <div className="col">
+              <label>Research per level (%)</label>
+              <input type="number" inputMode="numeric" value={settings.formula.researchPer} onChange={(e) => setSettings((s) => ({ ...s, formula: { ...s.formula, researchPer: toNum(e.target.value) } }))} />
+            </div>
+            <div className="col">
+              <label>Clamp Min / Max (%)</label>
+              <div className="row" style={{ gap: 8 }}>
+                <input style={{ maxWidth: 120 }} type="number" inputMode="numeric" value={settings.formula.clampMin} onChange={(e) => setSettings((s) => ({ ...s, formula: { ...s.formula, clampMin: toNum(e.target.value) } }))} />
+                <input style={{ maxWidth: 120 }} type="number" inputMode="numeric" value={settings.formula.clampMax} onChange={(e) => setSettings((s) => ({ ...s, formula: { ...s.formula, clampMax: toNum(e.target.value) } }))} />
+              </div>
+            </div>
+          </div>
+          <div className="muted" style={{ marginTop: 8 }}>
+            Defaults reflect common pre-renewal guidance; adjust to match your server.
+          </div>
+        </details>
       </div>
 
       <div className="panel" style={{ marginTop: 16 }}>
@@ -398,6 +523,54 @@ function clamp01(n: number) {
 function toNum(v: string) {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
+}
+
+function clampPct(n: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, n));
+}
+
+function calcSuccessFromStats(s: Settings, p: Product): number {
+  const { stats, formula } = s;
+  const itemMod = getItemModifier(p.name);
+  const raw =
+    formula.base +
+    stats.dex * formula.dexPer +
+    stats.luk * formula.lukPer +
+    stats.jobLevel * formula.jobPer +
+    stats.potionResearch * formula.researchPer +
+    itemMod;
+  return clampPct(raw, formula.clampMin, formula.clampMax);
+}
+
+function itemModifierHint(name: string) {
+  const v = getItemModifier(name);
+  return (v >= 0 ? "+" : "") + v;
+}
+
+function getItemModifier(name: string): number {
+  const n = name.toLowerCase();
+  // Condensed (Slim) potions
+  if (n.includes("condensed")) {
+    if (n.includes("white")) return -10;
+    if (n.includes("yellow")) return -7;
+    if (n.includes("red")) return -5;
+  }
+  // Basic potions
+  if (n.includes("red potion")) return +20;
+  if (n.includes("yellow potion")) return +20;
+  if (n.includes("white potion")) return +20;
+  if (n.includes("blue potion")) return -5;
+  // Bottles & coats
+  if (n.includes("acid bottle")) return 0;
+  if (n.includes("bottle grenade")) return 0;
+  if (n.includes("plant bottle")) return 0;
+  if (n.includes("marine sphere bottle") || n.includes("marine sphere")) return 0;
+  if (n.includes("glistening coat")) return -10;
+  // Specials
+  if (n.includes("anodyne")) return -5;
+  if (n.includes("aloevera")) return -5;
+  if (n.includes("embryo")) return -5;
+  return 0;
 }
 
 function sampleAcidBottle(): Product {
