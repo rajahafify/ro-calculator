@@ -50,18 +50,12 @@ const SETTINGS_KEY = "ro-edp-settings-v1";
 type Stats = {
   dex: number;
   luk: number;
-  int: number;
-  jobLevel: number; // 1..70 pre-renewal 2-1? allow any
-  cdpLevel: number; // Create Deadly Poison skill level 1..10
 };
 
 type Formula = {
   base: number; // %
   dexPer: number; // % per DEX
   lukPer: number; // % per LUK
-  intPer: number; // % per INT
-  jobPer: number; // % per Job Lv
-  cdpPer: number; // % per Create Deadly Poison Lv
   clampMin: number; // %
   clampMax: number; // %
 };
@@ -72,27 +66,19 @@ type Settings = {
   formula: Formula;
 };
 
-// Conservative defaults; adjust in Advanced to match server.
+// Poison Bottle (Create Deadly Poison) formula:
+// Success% = 20 + 0.4×DEX + 0.2×LUK
 const STANDARD_FORMULA: Formula = {
-  base: 0,
-  dexPer: 0.1,
-  lukPer: 0.1,
-  intPer: 0.05,
-  jobPer: 0.2,
-  cdpPer: 1.5, // placeholder; tune in Advanced
+  base: 20,
+  dexPer: 0.4,
+  lukPer: 0.2,
   clampMin: 0,
   clampMax: 100,
 };
 
 const DEFAULT_SETTINGS: Settings = {
   autoSuccess: true,
-  stats: {
-    dex: 50,
-    luk: 50,
-    int: 50,
-    jobLevel: 70,
-    cdpLevel: 10,
-  },
+  stats: { dex: 50, luk: 50 },
   formula: { ...STANDARD_FORMULA },
 };
 
@@ -159,7 +145,7 @@ export default function EDPCalculator() {
 
   // Auto success based on SinX stats
   const s = settings.stats, f = settings.formula;
-  const base = f.base + s.dex * f.dexPer + s.luk * f.lukPer + s.int * f.intPer + s.jobLevel * f.jobPer + s.cdpLevel * f.cdpPer;
+  const base = f.base + s.dex * f.dexPer + s.luk * f.lukPer;
   const clamped = clampPct(base, f.clampMin, f.clampMax);
   const effectiveSuccess = settings.autoSuccess ? clamp01(clamped / 100) : active.successRate;
   const c = calc({ ...active, successRate: effectiveSuccess });
@@ -168,9 +154,6 @@ export default function EDPCalculator() {
     { label: "Base", detail: "—", value: f.base },
     { label: "DEX", detail: `${s.dex} × ${round2(f.dexPer)}%`, value: s.dex * f.dexPer },
     { label: "LUK", detail: `${s.luk} × ${round2(f.lukPer)}%`, value: s.luk * f.lukPer },
-    { label: "INT", detail: `${s.int} × ${round2(f.intPer)}%`, value: s.int * f.intPer },
-    { label: "Job Lv", detail: `${s.jobLevel} × ${round2(f.jobPer)}%`, value: s.jobLevel * f.jobPer },
-    { label: "CDP Lv", detail: `${s.cdpLevel} × ${round2(f.cdpPer)}%`, value: s.cdpLevel * f.cdpPer },
   ];
   const baseTotal = terms.reduce((sum, t) => sum + t.value, 0);
 
@@ -280,9 +263,6 @@ export default function EDPCalculator() {
         <div className="row">
           <div className="col"><label>DEX</label><input type="number" inputMode="numeric" value={settings.stats.dex} onChange={(e) => setSettings((s) => ({ ...s, stats: { ...s.stats, dex: toNum(e.target.value) } }))} /></div>
           <div className="col"><label>LUK</label><input type="number" inputMode="numeric" value={settings.stats.luk} onChange={(e) => setSettings((s) => ({ ...s, stats: { ...s.stats, luk: toNum(e.target.value) } }))} /></div>
-          <div className="col"><label>INT</label><input type="number" inputMode="numeric" value={settings.stats.int} onChange={(e) => setSettings((s) => ({ ...s, stats: { ...s.stats, int: toNum(e.target.value) } }))} /></div>
-          <div className="col"><label>Job Level</label><input type="number" inputMode="numeric" value={settings.stats.jobLevel} onChange={(e) => setSettings((s) => ({ ...s, stats: { ...s.stats, jobLevel: toNum(e.target.value) } }))} /></div>
-          <div className="col"><label>CDP Lv</label><input type="number" inputMode="numeric" value={settings.stats.cdpLevel} onChange={(e) => setSettings((s) => ({ ...s, stats: { ...s.stats, cdpLevel: toNum(e.target.value) } }))} /></div>
         </div>
 
         <details style={{ marginTop: 10 }}>
@@ -291,11 +271,6 @@ export default function EDPCalculator() {
             <div className="col"><label>Base (%)</label><input type="number" inputMode="numeric" value={settings.formula.base} onChange={(e) => setSettings((s) => ({ ...s, formula: { ...s.formula, base: toNum(e.target.value) } }))} /></div>
             <div className="col"><label>DEX per point (%)</label><input type="number" inputMode="numeric" value={settings.formula.dexPer} onChange={(e) => setSettings((s) => ({ ...s, formula: { ...s.formula, dexPer: toNum(e.target.value) } }))} /></div>
             <div className="col"><label>LUK per point (%)</label><input type="number" inputMode="numeric" value={settings.formula.lukPer} onChange={(e) => setSettings((s) => ({ ...s, formula: { ...s.formula, lukPer: toNum(e.target.value) } }))} /></div>
-            <div className="col"><label>INT per point (%)</label><input type="number" inputMode="numeric" value={settings.formula.intPer} onChange={(e) => setSettings((s) => ({ ...s, formula: { ...s.formula, intPer: toNum(e.target.value) } }))} /></div>
-          </div>
-          <div className="row" style={{ marginTop: 10 }}>
-            <div className="col"><label>Job per level (%)</label><input type="number" inputMode="numeric" value={settings.formula.jobPer} onChange={(e) => setSettings((s) => ({ ...s, formula: { ...s.formula, jobPer: toNum(e.target.value) } }))} /></div>
-            <div className="col"><label>CDP per level (%)</label><input type="number" inputMode="numeric" value={settings.formula.cdpPer} onChange={(e) => setSettings((s) => ({ ...s, formula: { ...s.formula, cdpPer: toNum(e.target.value) } }))} /></div>
             <div className="col">
               <label>Clamp Min / Max (%)</label>
               <div className="row" style={{ gap: 8 }}>
@@ -305,7 +280,7 @@ export default function EDPCalculator() {
             </div>
           </div>
           <div className="muted" style={{ marginTop: 8 }}>
-            Defaults are placeholders; please tune to match your server's CDP formula.
+            Defaults match: Success% = 20 + 0.4×DEX + 0.2×LUK. Adjust if your server differs.
           </div>
         </details>
       </div>
@@ -314,7 +289,7 @@ export default function EDPCalculator() {
         <h3 style={{ marginTop: 0 }}>Formula Breakdown</h3>
         <div className="formula mono">
           <div className="line"><span className="dim">Model:</span> Success% = clamp(Base, {settings.formula.clampMin}%..{settings.formula.clampMax}%)</div>
-          <div className="line"><span className="dim">Formula:</span> [Base + 0.1×DEX + 0.1×LUK + 0.05×INT + 0.2×Job + CDP×{round2(settings.formula.cdpPer)}]%</div>
+          <div className="line"><span className="dim">Formula:</span> [{round2(settings.formula.base)} + {round2(settings.formula.dexPer)}×DEX + {round2(settings.formula.lukPer)}×LUK]%</div>
           <div className="formula-grid">
             <div className="dim">Term</div>
             <div className="dim">Detail</div>
@@ -357,4 +332,3 @@ function samplePoisonBottle(): Product {
     notes: "Example only. Adjust recipe and costs per server.",
   };
 }
-
