@@ -123,6 +123,7 @@ export default function ProfitCalculator() {
   const [activeId, setActiveId] = React.useState<string>(() => products[0]?.id ?? "");
   const [loaded, setLoaded] = React.useState(false);
   const [settings, setSettings] = React.useState<Settings>(DEFAULT_SETTINGS);
+  const [alchemistOpen, setAlchemistOpen] = React.useState<boolean>(true);
 
   // Load from localStorage after mount, then enable persistence.
   React.useEffect(() => {
@@ -147,6 +148,8 @@ export default function ProfitCalculator() {
           });
         }
       }
+      const aopen = localStorage.getItem("ro-alchemist-open-v1");
+      if (aopen != null) setAlchemistOpen(aopen === "1");
     } catch {
       // ignore
     } finally {
@@ -167,10 +170,11 @@ export default function ProfitCalculator() {
     if (!loaded) return;
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+      localStorage.setItem("ro-alchemist-open-v1", alchemistOpen ? "1" : "0");
     } catch {
       // ignore
     }
-  }, [settings, loaded]);
+  }, [settings, loaded, alchemistOpen]);
 
   const active = products.find((p) => p.id === activeId) ?? products[0];
 
@@ -367,7 +371,7 @@ export default function ProfitCalculator() {
                         </div>
                       </>
                     ) : (
-                      "Tip: Toggle auto-calc in Chemist Stats below."
+                      "Tip: Toggle auto-calc in the Alchemist panel below."
                     )}
                   </div>
                 </div>
@@ -449,9 +453,23 @@ export default function ProfitCalculator() {
         </div>
       </div>
 
-      {/* Chemist stats and formula */}
+      {/* Alchemist stats and formula (collapsible) */}
       <div className="panel" style={{ marginTop: 16 }}>
-        <h3 style={{ marginTop: 0 }}>Chemist Stats</h3>
+        <div className="row" style={{ alignItems: "center" }}>
+          <div className="col" style={{ flex: "1 1 auto" }}>
+            <h3 style={{ marginTop: 0, marginBottom: 6 }}>Alchemist</h3>
+            <div className="muted" style={{ fontSize: 12 }}>
+              Stats and formula used to auto-calculate success.
+            </div>
+          </div>
+          <div className="col" style={{ flex: "0 0 auto", display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <button className="btn" onClick={() => setAlchemistOpen((v) => !v)}>
+              {alchemistOpen ? "Hide" : "Show"}
+            </button>
+          </div>
+        </div>
+        {alchemistOpen && (
+        <>
         <div className="row">
           <div className="col">
             <label>DEX</label>
@@ -555,6 +573,8 @@ export default function ProfitCalculator() {
             Defaults reflect common pre-renewal guidance; adjust to match your server.
           </div>
         </details>
+        </>
+        )}
       </div>
 
       <div className="panel" style={{ marginTop: 16 }}>
