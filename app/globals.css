@@ -103,6 +103,22 @@ select {
 
 .muted { color: var(--muted); }
 
+/* Compact helpers for inline controls */
+.controls-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.help-inline { font-size: 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #151d46;
+  border: 1px solid rgba(255,255,255,0.18);
+  cursor: pointer;
+  user-select: none;
+}
+.chip.on { background: #2a3aa7; border-color: #4062e0; }
+
 /* Formula breakdown */
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
 .formula {

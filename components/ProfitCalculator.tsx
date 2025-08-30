@@ -390,34 +390,43 @@ export default function ProfitCalculator() {
                     }
                     placeholder="e.g., 65"
                   />
-                  <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
+                  <div className="help-inline" style={{ marginTop: 6 }}>
                     {settings.autoSuccess ? (
                       <>
-                        {`Auto from stats → min ${fmtPct(successRange.min)}, avg ${fmtPct(successRange.avg)}, max ${fmtPct(successRange.max)} (modifier ${itemModifierHint(active.name)})`}
-                        <div style={{ marginTop: 6 }}>
-                          Use: 
-                          <select
-                            value={settings.itemModMode || "avg"}
-                            onChange={(e) => setSettings((s) => ({ ...s, itemModMode: (e.target.value as any) }))}
-                            style={{ marginLeft: 6 }}
-                          >
-                            <option value="min">Min</option>
-                            <option value="avg">Avg</option>
-                            <option value="max">Max</option>
-                          </select>
-                          <span style={{ marginLeft: 8 }}>for profit calculations.</span>
-                        </div>
+                        <span className="muted">Auto:</span>
+                        <span className="muted">min {fmtPct(successRange.min)}</span>
+                        <span className="muted">• avg {fmtPct(successRange.avg)}</span>
+                        <span className="muted">• max {fmtPct(successRange.max)}</span>
+                        <span className="muted">({itemModifierHint(active.name)})</span>
+                        <span className="muted">• Use</span>
+                        <select
+                          value={settings.itemModMode || "avg"}
+                          onChange={(e) => setSettings((s) => ({ ...s, itemModMode: (e.target.value as any) }))}
+                          style={{ width: 140 }}
+                        >
+                          <option value="min">Min</option>
+                          <option value="avg">Avg</option>
+                          <option value="max">Max</option>
+                        </select>
+                        <span className="muted">for profit</span>
                       </>
                     ) : (
-                      "Tip: Toggle auto-calc in the Alchemist panel below."
+                      <span className="muted">Tip: Toggle auto-calc in the Alchemist panel below.</span>
                     )}
                   </div>
                 </div>
                 <div className="col" style={{ alignSelf: "end" }}>
                   <label style={{ visibility: "hidden" }}>Mode</label>
-                  <button className="btn" onClick={() => setSettings((s) => ({ ...s, autoSuccess: !s.autoSuccess }))}>
-                    {settings.autoSuccess ? "Disable Auto Success" : "Enable Auto Success"}
-                  </button>
+                  <div className="controls-row">
+                    <div
+                      className={`chip ${settings.autoSuccess ? "on" : ""}`}
+                      onClick={() => setSettings((s) => ({ ...s, autoSuccess: !s.autoSuccess }))}
+                      role="button"
+                      title="Toggle auto success from Alchemist stats"
+                    >
+                      Auto Success: {settings.autoSuccess ? "On" : "Off"}
+                    </div>
+                  </div>
                 </div>
               </div>
               <div className="row" style={{ gap: 8 }}>
