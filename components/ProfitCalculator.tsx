@@ -390,7 +390,7 @@ export default function ProfitCalculator() {
                     }
                     placeholder="e.g., 65"
                   />
-                  <div className="help-inline" style={{ marginTop: 6 }}>
+                  <div className="help-inline" style={{ marginTop: 4 }}>
                     {settings.autoSuccess ? (
                       <>
                         <span className="muted">Auto:</span>
