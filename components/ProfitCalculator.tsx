@@ -55,16 +55,23 @@ const SETTINGS_KEY = "ro-brewing-settings-v1";
 type Stats = {
   dex: number;
   luk: number;
+  int: number;
   jobLevel: number; // 1..50 (pre-renewal)
   potionResearch: number; // 0..10
+  preparePotion: number; // 0..10
+  instructionChange: number; // 0..10 (Vanilmirth Homunculus)
+  vanilmirthActive?: boolean; // counts IC only when active
 };
 
 type Formula = {
   base: number; // %
   dexPer: number; // % per DEX
   lukPer: number; // % per LUK
+  intPer: number; // % per INT
   jobPer: number; // % per Job Lv
   researchPer: number; // % per Potion Research Lv
+  ppPer: number; // % per Prepare Potion Lv (expected 3)
+  icPer: number; // % per Instruction Change Lv (expected 1)
   clampMin: number; // %
   clampMax: number; // %
 };
@@ -73,13 +80,38 @@ type Settings = {
   autoSuccess: boolean;
   stats: Stats;
   formula: Formula;
+  itemModMode?: "min" | "avg" | "max";
+};
+
+const STANDARD_FORMULA: Formula = {
+  base: 0,
+  dexPer: 0.1,
+  lukPer: 0.1,
+  intPer: 0.05,
+  jobPer: 0.2,
+  researchPer: 1,
+  ppPer: 3,
+  icPer: 1,
+  clampMin: 0,
+  clampMax: 100,
 };
 
 const DEFAULT_SETTINGS: Settings = {
   autoSuccess: false,
-  stats: { dex: 50, luk: 50, jobLevel: 50, potionResearch: 10 },
-  // Approximate pre-renewal guidance; adjust per server if needed
-  formula: { base: 0, dexPer: 0.2, lukPer: 0.1, jobPer: 0.2, researchPer: 4, clampMin: 0, clampMax: 100 },
+  stats: {
+    dex: 50,
+    luk: 50,
+    int: 50,
+    jobLevel: 50,
+    potionResearch: 10,
+    preparePotion: 10,
+    instructionChange: 0,
+    vanilmirthActive: false,
+  },
+  // iRO Classic (Prepare Potion) success model based on iRO wiki
+  // [3×PP + PR + IC + 0.2×Job + 0.1×DEX + 0.1×LUK + 0.05×INT + ItemMod]%
+  formula: { ...STANDARD_FORMULA },
+  itemModMode: "avg",
 };
 
 export default function ProfitCalculator() {
@@ -187,11 +219,47 @@ export default function ProfitCalculator() {
     } catch {}
   }
 
+  function resetFormulaToStandard() {
+    setSettings((s) => ({ ...s, formula: { ...STANDARD_FORMULA } }));
+  }
+
+  function resetSettingsToDefaults() {
+    setSettings(DEFAULT_SETTINGS);
+    try { localStorage.removeItem(SETTINGS_KEY); } catch {}
+  }
+
   if (!active) return null;
+  const successRange = calcSuccessFromStatsRange(settings, active);
+  const selectedPct = settings.itemModMode === "min"
+    ? successRange.min
+    : settings.itemModMode === "max"
+    ? successRange.max
+    : successRange.avg;
   const effectiveSuccess = settings.autoSuccess
-    ? clamp01(calcSuccessFromStats(settings, active) / 100)
+    ? clamp01(selectedPct / 100)
     : active.successRate;
   const c = calc({ ...active, successRate: effectiveSuccess });
+
+  // Build formula breakdown for display
+  const baseTerms = React.useMemo(() => {
+    const { stats, formula } = settings;
+    const terms = [
+      { label: "Base", detail: "—", value: formula.base },
+      { label: "DEX", detail: `${stats.dex} × ${round2(formula.dexPer)}%`, value: stats.dex * formula.dexPer },
+      { label: "LUK", detail: `${stats.luk} × ${round2(formula.lukPer)}%`, value: stats.luk * formula.lukPer },
+      { label: "INT", detail: `${stats.int} × ${round2(formula.intPer)}%`, value: stats.int * formula.intPer },
+      { label: "Job Lv", detail: `${stats.jobLevel} × ${round2(formula.jobPer)}%`, value: stats.jobLevel * formula.jobPer },
+      { label: "Potion Research", detail: `${stats.potionResearch} × ${round2(formula.researchPer)}%`, value: stats.potionResearch * formula.researchPer },
+      { label: "Prepare Potion", detail: `${stats.preparePotion} × ${round2(formula.ppPer)}%`, value: stats.preparePotion * formula.ppPer },
+      { label: "Instruction Change", detail: settings.stats.vanilmirthActive ? `${stats.instructionChange} × ${round2(formula.icPer)}%` : "Vanilmirth inactive",
+        value: (settings.stats.vanilmirthActive ? stats.instructionChange : 0) * formula.icPer },
+    ];
+    return terms;
+  }, [settings]);
+  const baseTotal = React.useMemo(() => baseTerms.reduce((s, t) => s + t.value, 0), [baseTerms]);
+  const [itemMin, itemMax] = getItemModifierRange(active.name);
+  const itemAvg = (itemMin + itemMax) / 2;
+  const clamped = successRange; // already computed in %
 
   function applyPreset(key: string) {
     const preset = PRESETS.find((x) => x.key === key);
@@ -281,9 +349,26 @@ export default function ProfitCalculator() {
                     placeholder="e.g., 65"
                   />
                   <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
-                    {settings.autoSuccess
-                      ? `Auto from stats: ${Math.round(effectiveSuccess * 10000) / 100}% (item modifier ${itemModifierHint(active.name)}%)`
-                      : "Tip: Toggle auto-calc in Chemist Stats below."}
+                    {settings.autoSuccess ? (
+                      <>
+                        {`Auto from stats → min ${fmtPct(successRange.min)}, avg ${fmtPct(successRange.avg)}, max ${fmtPct(successRange.max)} (modifier ${itemModifierHint(active.name)})`}
+                        <div style={{ marginTop: 6 }}>
+                          Use: 
+                          <select
+                            value={settings.itemModMode || "avg"}
+                            onChange={(e) => setSettings((s) => ({ ...s, itemModMode: (e.target.value as any) }))}
+                            style={{ marginLeft: 6 }}
+                          >
+                            <option value="min">Min</option>
+                            <option value="avg">Avg</option>
+                            <option value="max">Max</option>
+                          </select>
+                          <span style={{ marginLeft: 8 }}>for profit calculations.</span>
+                        </div>
+                      </>
+                    ) : (
+                      "Tip: Toggle auto-calc in Chemist Stats below."
+                    )}
                   </div>
                 </div>
                 <div className="col" style={{ alignSelf: "end" }}>
@@ -377,6 +462,10 @@ export default function ProfitCalculator() {
             <input type="number" inputMode="numeric" value={settings.stats.luk} onChange={(e) => setSettings((s) => ({ ...s, stats: { ...s.stats, luk: toNum(e.target.value) } }))} />
           </div>
           <div className="col">
+            <label>INT</label>
+            <input type="number" inputMode="numeric" value={settings.stats.int} onChange={(e) => setSettings((s) => ({ ...s, stats: { ...s.stats, int: toNum(e.target.value) } }))} />
+          </div>
+          <div className="col">
             <label>Job Level</label>
             <input type="number" inputMode="numeric" value={settings.stats.jobLevel} onChange={(e) => setSettings((s) => ({ ...s, stats: { ...s.stats, jobLevel: toNum(e.target.value) } }))} />
           </div>
@@ -384,9 +473,41 @@ export default function ProfitCalculator() {
             <label>Potion Research Lv</label>
             <input type="number" inputMode="numeric" value={settings.stats.potionResearch} onChange={(e) => setSettings((s) => ({ ...s, stats: { ...s.stats, potionResearch: toNum(e.target.value) } }))} />
           </div>
+          <div className="col">
+            <label>Prepare Potion Lv</label>
+            <input type="number" inputMode="numeric" value={settings.stats.preparePotion} onChange={(e) => setSettings((s) => ({ ...s, stats: { ...s.stats, preparePotion: toNum(e.target.value) } }))} />
+          </div>
+        </div>
+        <div className="row" style={{ marginTop: 10 }}>
+          <div className="col">
+            <label>Instruction Change Lv</label>
+            <input type="number" inputMode="numeric" value={settings.stats.instructionChange} onChange={(e) => setSettings((s) => ({ ...s, stats: { ...s.stats, instructionChange: toNum(e.target.value) } }))} />
+          </div>
+          <div className="col" style={{ alignSelf: "end" }}>
+            <label style={{ visibility: "hidden" }}>Vanilmirth Active</label>
+            <div>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <input
+                  type="checkbox"
+                  checked={!!settings.stats.vanilmirthActive}
+                  onChange={(e) => setSettings((s) => ({ ...s, stats: { ...s.stats, vanilmirthActive: e.target.checked } }))}
+                />
+                Vanilmirth Active (counts IC)
+              </label>
+            </div>
+          </div>
         </div>
         <details style={{ marginTop: 10 }}>
           <summary>Advanced: Tune Formula</summary>
+          <div className="row" style={{ marginTop: 10 }}>
+            <div className="col" style={{ flexBasis: "100%" }}>
+              <button className="btn" onClick={resetFormulaToStandard}>Reset to Standard (iRO Classic)</button>
+              <button className="btn ghost" style={{ marginLeft: 8 }} onClick={resetSettingsToDefaults}>Reset All Settings</button>
+              {!formulaEquals(settings.formula, STANDARD_FORMULA) && (
+                <span className="muted" style={{ marginLeft: 12 }}>Formula modified</span>
+              )}
+            </div>
+          </div>
           <div className="row" style={{ marginTop: 10 }}>
             <div className="col">
               <label>Base (%)</label>
@@ -400,6 +521,10 @@ export default function ProfitCalculator() {
               <label>LUK per point (%)</label>
               <input type="number" inputMode="numeric" value={settings.formula.lukPer} onChange={(e) => setSettings((s) => ({ ...s, formula: { ...s.formula, lukPer: toNum(e.target.value) } }))} />
             </div>
+            <div className="col">
+              <label>INT per point (%)</label>
+              <input type="number" inputMode="numeric" value={settings.formula.intPer} onChange={(e) => setSettings((s) => ({ ...s, formula: { ...s.formula, intPer: toNum(e.target.value) } }))} />
+            </div>
           </div>
           <div className="row" style={{ marginTop: 10 }}>
             <div className="col">
@@ -409,6 +534,14 @@ export default function ProfitCalculator() {
             <div className="col">
               <label>Research per level (%)</label>
               <input type="number" inputMode="numeric" value={settings.formula.researchPer} onChange={(e) => setSettings((s) => ({ ...s, formula: { ...s.formula, researchPer: toNum(e.target.value) } }))} />
+            </div>
+            <div className="col">
+              <label>Prepare Potion per lv (%)</label>
+              <input type="number" inputMode="numeric" value={settings.formula.ppPer} onChange={(e) => setSettings((s) => ({ ...s, formula: { ...s.formula, ppPer: toNum(e.target.value) } }))} />
+            </div>
+            <div className="col">
+              <label>Instruction Change per lv (%)</label>
+              <input type="number" inputMode="numeric" value={settings.formula.icPer} onChange={(e) => setSettings((s) => ({ ...s, formula: { ...s.formula, icPer: toNum(e.target.value) } }))} />
             </div>
             <div className="col">
               <label>Clamp Min / Max (%)</label>
@@ -436,6 +569,10 @@ export default function ProfitCalculator() {
             <div className="value">{Math.round(c.sr * 10000) / 100}%</div>
           </div>
           <div className="card">
+            <div className="muted">Success Range (min/avg/max)</div>
+            <div className="value">{fmtPct(successRange.min)} / {fmtPct(successRange.avg)} / {fmtPct(successRange.max)}</div>
+          </div>
+          <div className="card">
             <div className="muted">Expected Cost / Success</div>
             <div className="value">{Number.isFinite(c.expectedCostPerSuccess) ? currency(c.expectedCostPerSuccess) : "∞"}</div>
           </div>
@@ -454,6 +591,52 @@ export default function ProfitCalculator() {
         </div>
         <div className="muted" style={{ marginTop: 10 }}>
           Notes: Profit/Success assumes 1 unit sold per successful craft. Profit/Attempt accounts for success chance.
+        </div>
+      </div>
+
+      <div className="panel" style={{ marginTop: 16 }}>
+        <h3 style={{ marginTop: 0 }}>Formula Breakdown</h3>
+        <div className="formula mono">
+          <div className="line">
+            <span className="dim">Model:</span> Success% = clamp(Base + ItemMod, {settings.formula.clampMin}%..{settings.formula.clampMax}%)
+          </div>
+          <div className="line">
+            <span className="dim">Formula:</span> [3×PP + PR + IC + 0.2×Job + 0.1×DEX + 0.1×LUK + 0.05×INT + ItemMod]%
+          </div>
+          <div className="line">
+            <span className="dim">Base terms:</span>
+          </div>
+          <div className="formula-grid">
+            <div className="dim">Term</div>
+            <div className="dim">Detail</div>
+            <div className="dim" style={{ textAlign: "right" }}>Contribution</div>
+            {baseTerms.map((t) => (
+              <React.Fragment key={t.label}>
+                <div>{t.label}</div>
+                <div className="dim">{t.detail}</div>
+                <div style={{ textAlign: "right" }}>{round2(t.value)}%</div>
+              </React.Fragment>
+            ))}
+            <div className="kpi">Base Total</div>
+            <div></div>
+            <div className="kpi" style={{ textAlign: "right" }}>{round2(baseTotal)}%</div>
+          </div>
+          <div className="line" style={{ marginTop: 8 }}>
+            <span className="dim">Item modifier:</span> min {round2(itemMin)}% / avg {round2(itemAvg)}% / max {round2(itemMax)}% ({itemModifierHint(active.name)})
+          </div>
+          <div className="line">
+            <span className="dim">Unclamped:</span> min {round2(baseTotal + itemMin)}% / avg {round2(baseTotal + itemAvg)}% / max {round2(baseTotal + itemMax)}%
+          </div>
+          <div className="line">
+            <span className="dim">Clamped:</span> min {fmtPct(clamped.min)} / avg {fmtPct(clamped.avg)} / max {fmtPct(clamped.max)}
+          </div>
+          {settings.autoSuccess && (
+            <div className="line">
+              <span className="dim">Selected for profit:</span> {settings.itemModMode?.toUpperCase() || "AVG"} → {fmtPct(
+                settings.itemModMode === "min" ? clamped.min : settings.itemModMode === "max" ? clamped.max : clamped.avg
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -529,48 +712,74 @@ function clampPct(n: number, min: number, max: number) {
   return Math.max(min, Math.min(max, n));
 }
 
-function calcSuccessFromStats(s: Settings, p: Product): number {
+function round2(n: number) {
+  return Math.round(n * 100) / 100;
+}
+
+function formulaEquals(a: Formula, b: Formula) {
+  const keys: (keyof Formula)[] = [
+    "base","dexPer","lukPer","intPer","jobPer","researchPer","ppPer","icPer","clampMin","clampMax"
+  ];
+  return keys.every((k) => Math.abs((a[k] as number) - (b[k] as number)) < 1e-9);
+}
+
+function calcSuccessFromStatsRange(s: Settings, p: Product): { min: number; avg: number; max: number } {
   const { stats, formula } = s;
-  const itemMod = getItemModifier(p.name);
-  const raw =
+  const [itemMin, itemMax] = getItemModifierRange(p.name);
+  const icBonus = (stats.vanilmirthActive ? stats.instructionChange : 0) * formula.icPer;
+  const base =
     formula.base +
     stats.dex * formula.dexPer +
     stats.luk * formula.lukPer +
+    stats.int * formula.intPer +
     stats.jobLevel * formula.jobPer +
     stats.potionResearch * formula.researchPer +
-    itemMod;
-  return clampPct(raw, formula.clampMin, formula.clampMax);
+    stats.preparePotion * formula.ppPer +
+    icBonus;
+  const min = clampPct(base + itemMin, formula.clampMin, formula.clampMax);
+  const max = clampPct(base + itemMax, formula.clampMin, formula.clampMax);
+  const avg = clampPct(base + (itemMin + itemMax) / 2, formula.clampMin, formula.clampMax);
+  return { min, avg, max };
 }
 
 function itemModifierHint(name: string) {
-  const v = getItemModifier(name);
-  return (v >= 0 ? "+" : "") + v;
+  const [min, max] = getItemModifierRange(name);
+  const s = (n: number) => `${n >= 0 ? "+" : ""}${n}%`;
+  return min === max ? s(min) : `${s(min)}~${s(max)}`;
 }
 
-function getItemModifier(name: string): number {
+function getItemModifierRange(name: string): [number, number] {
   const n = name.toLowerCase();
-  // Condensed (Slim) potions
+  // Condensed (Slim) potions — check before basic potions
   if (n.includes("condensed")) {
-    if (n.includes("white")) return -10;
-    if (n.includes("yellow")) return -7;
-    if (n.includes("red")) return -5;
+    if (n.includes("white")) return [-15, -5];
+    if (n.includes("yellow")) return [-10, -5];
+    if (n.includes("red")) return [-5, -5];
   }
   // Basic potions
-  if (n.includes("red potion")) return +20;
-  if (n.includes("yellow potion")) return +20;
-  if (n.includes("white potion")) return +20;
-  if (n.includes("blue potion")) return -5;
+  if (n.includes("red potion")) return [15, 25];
+  if (n.includes("yellow potion")) return [15, 25];
+  if (n.includes("white potion")) return [15, 25];
+  if (n.includes("blue potion")) return [-5, -5];
+  // Alcohol
+  if (n.trim() === "alcohol" || n.includes(" alcohol")) return [5, 15];
   // Bottles & coats
-  if (n.includes("acid bottle")) return 0;
-  if (n.includes("bottle grenade")) return 0;
-  if (n.includes("plant bottle")) return 0;
-  if (n.includes("marine sphere bottle") || n.includes("marine sphere")) return 0;
-  if (n.includes("glistening coat")) return -10;
+  if (n.includes("acid bottle")) return [-5, 5];
+  if (n.includes("bottle grenade")) return [-5, 5];
+  if (n.includes("plant bottle")) return [-5, 5];
+  if (n.includes("marine sphere bottle") || n.includes("marine sphere")) return [-5, 5];
+  if (n.includes("glistening coat")) return [-15, -5];
   // Specials
-  if (n.includes("anodyne")) return -5;
-  if (n.includes("aloevera")) return -5;
-  if (n.includes("embryo")) return -5;
-  return 0;
+  if (n.includes("anodyne")) return [-5, -5];
+  if (n.includes("aloevera")) return [-5, -5];
+  if (n.includes("embryo")) return [-5, -5];
+  // Elemental potions (iRO wiki): -5
+  if (n.includes("elemental potion")) return [-5, -5];
+  return [0, 0];
+}
+
+function fmtPct(n: number) {
+  return `${Math.round(n * 100) / 100}%`;
 }
 
 function sampleAcidBottle(): Product {

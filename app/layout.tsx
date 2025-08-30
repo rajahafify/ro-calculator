@@ -17,7 +17,7 @@ export default function RootLayout({
         <div className="container">
           <header className="header">
             <h1>RO Brewing Profit Calculator</h1>
-            <p className="subtitle">Pre-renewal focused. Edit recipes, prices, and success rate.</p>
+            <p className="subtitle">Pre-renewal focused. Edit recipes, prices, success rate — with live formula breakdown.</p>
           </header>
           <main>{children}</main>
           <footer className="footer">Built with Next.js • Local-only calculations</footer>
@@ -26,4 +26,3 @@ export default function RootLayout({
     </html>
   );
 }
-
