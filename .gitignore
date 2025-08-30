@@ -25,4 +25,7 @@ Thumbs.db
 # Build artifacts
 dist/
 coverage/
+tsconfig.tsbuildinfo
 
+# Local workspace
+_trash/
