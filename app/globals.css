@@ -19,7 +19,7 @@ body {
   font-size: 16px;
 }
 
-.container { max-width: 1100px; margin: 0 auto; padding: 24px; }
+.container { max-width: none; width: 100%; margin: 0; padding: 16px 24px; }
 .header h1 { margin: 0; font-size: 32px; letter-spacing: 0.2px; }
 .subtitle { color: var(--muted); margin-top: 6px; }
 .footer { color: var(--muted); margin-top: 28px; font-size: 12px; }

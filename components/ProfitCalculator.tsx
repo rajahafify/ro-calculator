@@ -301,6 +301,44 @@ export default function ProfitCalculator() {
         </div>
       </section>
 
+      {/* Summary moved above fold */}
+      <div className="panel" style={{ marginTop: 16 }}>
+        <h3 style={{ marginTop: 0 }}>Summary</h3>
+        <div className="summary">
+          <div className="card">
+            <div className="muted">Attempt Cost</div>
+            <div className="value">{currency(c.attemptCost)}</div>
+          </div>
+          <div className="card">
+            <div className="muted">Success Rate</div>
+            <div className="value">{Math.round(c.sr * 10000) / 100}%</div>
+          </div>
+          <div className="card">
+            <div className="muted">Success Range (min/avg/max)</div>
+            <div className="value">{fmtPct(successRange.min)} / {fmtPct(successRange.avg)} / {fmtPct(successRange.max)}</div>
+          </div>
+          <div className="card">
+            <div className="muted">Expected Cost / Success</div>
+            <div className="value">{Number.isFinite(c.expectedCostPerSuccess) ? currency(c.expectedCostPerSuccess) : "∞"}</div>
+          </div>
+          <div className="card">
+            <div className="muted">Break-even Sell Price</div>
+            <div className="value">{Number.isFinite(c.breakEven) ? currency(c.breakEven) : "∞"}</div>
+          </div>
+          <div className="card">
+            <div className="muted">Profit / Success</div>
+            <div className={`value ${c.profitPerSuccess >= 0 ? "good" : "bad"}`}>{currency(c.profitPerSuccess)}</div>
+          </div>
+          <div className="card">
+            <div className="muted">Profit / Attempt</div>
+            <div className={`value ${c.profitPerAttempt >= 0 ? "good" : "bad"}`}>{currency(c.profitPerAttempt)}</div>
+          </div>
+        </div>
+        <div className="muted" style={{ marginTop: 10 }}>
+          Notes: Profit/Success assumes 1 unit sold per successful craft. Profit/Attempt accounts for success chance.
+        </div>
+      </div>
+
       <div className="row">
         <div className="col">
           <div className="panel">
@@ -577,42 +615,7 @@ export default function ProfitCalculator() {
         )}
       </div>
 
-      <div className="panel" style={{ marginTop: 16 }}>
-        <h3 style={{ marginTop: 0 }}>Summary</h3>
-        <div className="summary">
-          <div className="card">
-            <div className="muted">Attempt Cost</div>
-            <div className="value">{currency(c.attemptCost)}</div>
-          </div>
-          <div className="card">
-            <div className="muted">Success Rate</div>
-            <div className="value">{Math.round(c.sr * 10000) / 100}%</div>
-          </div>
-          <div className="card">
-            <div className="muted">Success Range (min/avg/max)</div>
-            <div className="value">{fmtPct(successRange.min)} / {fmtPct(successRange.avg)} / {fmtPct(successRange.max)}</div>
-          </div>
-          <div className="card">
-            <div className="muted">Expected Cost / Success</div>
-            <div className="value">{Number.isFinite(c.expectedCostPerSuccess) ? currency(c.expectedCostPerSuccess) : "∞"}</div>
-          </div>
-          <div className="card">
-            <div className="muted">Break-even Sell Price</div>
-            <div className="value">{Number.isFinite(c.breakEven) ? currency(c.breakEven) : "∞"}</div>
-          </div>
-          <div className="card">
-            <div className="muted">Profit / Success</div>
-            <div className={`value ${c.profitPerSuccess >= 0 ? "good" : "bad"}`}>{currency(c.profitPerSuccess)}</div>
-          </div>
-          <div className="card">
-            <div className="muted">Profit / Attempt</div>
-            <div className={`value ${c.profitPerAttempt >= 0 ? "good" : "bad"}`}>{currency(c.profitPerAttempt)}</div>
-          </div>
-        </div>
-        <div className="muted" style={{ marginTop: 10 }}>
-          Notes: Profit/Success assumes 1 unit sold per successful craft. Profit/Attempt accounts for success chance.
-        </div>
-      </div>
+      
 
       <div className="panel" style={{ marginTop: 16 }}>
         <h3 style={{ marginTop: 0 }}>Formula Breakdown</h3>
