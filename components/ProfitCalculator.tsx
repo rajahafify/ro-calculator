@@ -18,8 +18,11 @@ type Preset = {
   ingredients: { name: string; qty: number }[];
 };
 
-const currency = (n: number) =>
-  n.toLocaleString(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 0 });
+const currencyFmt = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 2,
+  minimumFractionDigits: 0,
+});
+const currency = (n: number) => currencyFmt.format(n);
 
 function calcAttemptCost(p: Product) {
   return p.ingredients.reduce((s, i) => s + i.unitCost * i.qty, 0);
